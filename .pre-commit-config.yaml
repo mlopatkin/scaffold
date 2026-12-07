@@ -1,0 +1,30 @@
+# All checks are defined here. Run locally with: pre-commit run --all-files
+repos:
+  - repo: local
+    hooks:
+      - id: lint
+        name: lint.py (EOL, tabs, trailing whitespace)
+        language: python
+        entry: python git-hooks/lint/lint.py --files
+        types: [text]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.4
+    hooks:
+      - id: ruff
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.10.0.1
+    hooks:
+      - id: shellcheck
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-shebang-scripts-are-executable
+      - id: check-executables-have-shebangs
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.4
+    hooks:
+      - id: actionlint
