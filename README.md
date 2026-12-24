@@ -64,9 +64,9 @@ what is checked out in the repo.
 
 ### Basic file linting `01-lint.sh`
 
-This script verifies that the changed text files use `LF` as the line ending, the last line
-ends with the end-of-line character, and no file contains a `TAB` character. It recognizes popular
-formats that need deviation from the rule (e.g. `*.bat` files enforce `CRLF`).
+This script verifies that the changed text files use `LF` as the line ending, have no trailing
+whitespaces or `TAB` characters, and the last line ends with the end-of-line character.
+It recognizes popular formats that need deviation from the rule (e.g. `*.bat` files enforce `CRLF`).
 
 To exclude files from linting, list their names or glob patterns in `.nolint` in the project root, one
 per line, in UTF-8. Patterns are matched against paths relative to the directory of `.nolint`; lines starting
