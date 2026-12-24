@@ -101,6 +101,8 @@ class FileChecker(object):  # noqa: UP004
 
 
 def filter_ignored_files(ignored_files_list_filename, files):
+    if not os.path.exists(ignored_files_list_filename):
+        return files
     with open(ignored_files_list_filename, 'r') as inp:
         # Allow comments
         ignored_files_masks = [
@@ -145,7 +147,7 @@ def parse_args():
 def main():
     args = parse_args()
     has_errors = False
-    if args.ignored_files_list and os.path.exists(args.ignored_files_list):
+    if args.ignored_files_list:
         args.files = filter_ignored_files(args.ignored_files_list, args.files)
     for filename in args.files:
         checker = FileChecker(filename)

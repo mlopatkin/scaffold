@@ -46,4 +46,5 @@ This project uses `pre-commit` for testing. It doesn't rely on itself to set up 
 
 To run checks:
 - Install once with `pipx install pre-commit`.
-- Run `pre-commit run --all-files`.
+- Run `pre-commit run --all-files`. It includes the `pytest` tests, which live next to the code
+  as `*_test.py` and aren't copied into new projects.

@@ -7,6 +7,13 @@ repos:
         language: python
         entry: python git-hooks/lint/lint.py --files
         types: [text]
+      - id: pytest
+        name: pytest
+        language: python
+        entry: python -m pytest
+        additional_dependencies: [pytest==9.2.0]
+        pass_filenames: false
+        always_run: true
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.8

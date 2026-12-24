@@ -3,7 +3,7 @@
 # Initializes an empty project.
 #
 # Sets up:
-# - A basic `.gitignore` (ignores `.*`, but not git-specific files)
+# - A basic `.gitignore` (ignores `.*`, but not git-specific files and `.nolint`)
 # - Hooks (copies `git-hooks` from this repo into `tools/git-hooks` or a user-provided relative path)
 #
 # Also runs `git init` if the project isn't a repository yet, and stages the hooks to record that the
@@ -33,6 +33,9 @@ GITIGNORE = """\
 # Except the ones meant for git.
 !.git*
 !.mailmap
+
+# And the list of files the linter skips.
+!.nolint
 """
 
 
@@ -57,6 +60,9 @@ def copy_hooks(target):
     scripts = []
     for file in Git(SOURCE_HOOKS.parent).list_files(SOURCE_HOOKS.name):
         name = file.relative_to(SOURCE_HOOKS.name)
+        # Tests of the hooks stay in this repository.
+        if name.name.endswith("_test.py"):
+            continue
         path = target / name
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(SOURCE_HOOKS / name, path)
