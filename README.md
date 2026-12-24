@@ -17,6 +17,8 @@ scaffolding:
 Existing files are never overwritten. Anything else in `tools` belongs to the project: the script
 doesn't touch it.
 
+The installed files always get `LF` line endings, even if this repository is checked out with `CRLF`.
+
 The script records the installed files in `.project-scaffold` file in the repo root. This file is
 meant to be committed for later updates to work.
 

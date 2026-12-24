@@ -84,7 +84,8 @@ def collect_sources():
         if name.name.endswith("_test.py"):
             continue
         path = SOURCE_ROOT / name
-        content = path.read_bytes()
+        # The hooks need LF, however this repository happens to be checked out.
+        content = path.read_bytes().replace(b"\r\n", b"\n")
         record = make_record(content, content.startswith(b"#!"))
         sources[name.as_posix()] = Source(path, content, record)
     return sources

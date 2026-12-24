@@ -116,12 +116,31 @@ def test_change_that_the_scaffold_has_too_is_fine(scaffold, target, records):
     assert kickoff.check_update(target, sources, records) == []
 
 
-def test_line_endings_are_not_converted(scaffold, target, records):
+def test_line_endings_changed_in_the_project_are_a_conflict(scaffold, target, records):
     (target / 'git.py').write_bytes(b'not a script\r\n')
 
     conflicts = kickoff.check_update(target, make_sources(scaffold, FILES), records)
 
     assert conflicts == [f"{target / 'git.py'} was modified"]
+
+
+def test_sources_get_lf_line_endings(scaffold, monkeypatch):
+    class FakeGit:
+        def __init__(self, root):
+            pass
+
+        def list_files(self, *dirs):
+            return [Path('git-hooks/a.sh')]
+
+    (scaffold / 'git-hooks').mkdir(parents=True)
+    (scaffold / 'git-hooks/a.sh').write_bytes(b'#!/bin/sh\r\necho a\r\n')
+    monkeypatch.setattr(kickoff, 'SOURCE_ROOT', scaffold)
+    monkeypatch.setattr(kickoff, 'Git', FakeGit)
+
+    source = kickoff.collect_sources()['git-hooks/a.sh']
+
+    assert source.content == content('echo a')
+    assert source.record == kickoff.make_record(content('echo a'), True)
 
 
 def test_new_file_must_not_overwrite_a_file_of_the_project(scaffold, target, records):
