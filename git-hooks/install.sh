@@ -30,28 +30,93 @@ repo_root=$(git -C "$script_dir" rev-parse --show-toplevel)
 # A relative hooks path is relative to the root of the working tree.
 cd -- "$repo_root"
 
-source_hook=$script_dir/pre-commit
-[ -f "$source_hook" ] || die "no hook to install at $source_hook"
-
 # Asking git handles worktrees (which share the main repository's hooks) and core.hooksPath.
 hooks_dir=$(git rev-parse --git-path hooks)
-target_hook=$hooks_dir/pre-commit
 
-# Git ignores a hook that isn't executable, so matching content alone isn't enough.
-if [ -x "$target_hook" ] && cmp -s -- "$source_hook" "$target_hook"; then
-    echo "Already installed: $target_hook"
-    exit 0
-fi
+# A hook consists of the script named after it and of the files in its ".d" directory.
+# Calls the function $2 for every file of the hook $1, with the path relative to the hooks directory.
+for_each_file() {
+    "$2" "$1"
+    for source in "$script_dir/$1.d"/*; do
+        [ -f "$source" ] || continue
+        "$2" "$1.d/${source##*/}"
+    done
+}
+
+# Matching content alone isn't enough, the executability has to match too.
+is_installed() {
+    cmp -s -- "$script_dir/$1" "$hooks_dir/$1" || return 1
+    if [ -x "$script_dir/$1" ]; then
+        [ -x "$hooks_dir/$1" ]
+    else
+        [ ! -x "$hooks_dir/$1" ]
+    fi
+}
 
 # -L also catches a dangling symlink, which -e reports as missing.
-if [ -e "$target_hook" ] || [ -L "$target_hook" ]; then
-    [ "$force" = true ] || die "$target_hook already exists, use --force to overwrite it"
+is_present() {
+    [ -e "$1" ] || [ -L "$1" ]
+}
+
+conflicts=false
+conflict() {
+    if [ "$force" != true ]; then
+        echo "$1 already exists" >&2
+        conflicts=true
+    fi
+}
+
+check_file() {
+    target=$hooks_dir/$1
+    if is_installed "$1"; then
+        return
+    fi
+    if [ -d "$target" ] && [ ! -L "$target" ]; then
+        die "$target is a directory"
+    fi
+    if is_present "$target"; then
+        conflict "$target"
+    fi
+}
+
+install_file() {
+    target=$hooks_dir/$1
+    if [ ! -x "$script_dir/$1" ]; then
+        echo "warning: $1 is not executable, ${1%%.d/*} will not run it" >&2
+    fi
+    if is_installed "$1"; then
+        echo "Already installed: $target"
+        return
+    fi
     # Remove first, so that cp doesn't write through a symlink.
-    rm -f -- "$target_hook"
+    rm -f -- "$target"
+    cp -- "$script_dir/$1" "$target"
+    echo "Installed $target"
+}
+
+check_hook() {
+    [ -f "$script_dir/$1" ] || die "no hook to install at $script_dir/$1"
+    # Git ignores a hook that isn't executable.
+    [ -x "$script_dir/$1" ] || die "$script_dir/$1 is not executable"
+    target_d=$hooks_dir/$1.d
+    if is_present "$target_d" && [ ! -d "$target_d" ]; then
+        conflict "$target_d"
+    fi
+    for_each_file "$1" check_file
+}
+
+install_hook() {
+    target_d=$hooks_dir/$1.d
+    if [ ! -d "$target_d" ]; then
+        rm -f -- "$target_d"
+        mkdir -p -- "$target_d"
+    fi
+    for_each_file "$1" install_file
+}
+
+# Check everything before touching anything, to not leave a partial installation behind.
+check_hook pre-commit
+if [ "$conflicts" = true ] && [ "$force" != true ]; then
+    die "nothing was installed, use --force to overwrite"
 fi
-
-mkdir -p -- "$hooks_dir"
-cp -- "$source_hook" "$target_hook"
-chmod +x -- "$target_hook"
-
-echo "Installed $target_hook"
+install_hook pre-commit
