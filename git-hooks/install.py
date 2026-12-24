@@ -4,15 +4,19 @@
 # Git doesn't allow the repository to define its own hooks, so every checkout must be configured manually.
 #
 # A hook consists of the script named after it and of the files in its ".d" directory.
+# A "TOOLS_PATH=..." line in any of these is pointed at the directory of this installer.
 
 import argparse
-import filecmp
 import io
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from git import Git
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 
@@ -21,17 +25,16 @@ def die(message):
     sys.exit(f"error: {message}")
 
 
-def git(*args):
-    # Target the repository containing this script, not the one we're called from.
-    env = {k: v for k, v in os.environ.items()
-           if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")}
-    output = subprocess.check_output(["git", "-C", str(SCRIPT_DIR), *args], env=env)
-    return os.fsdecode(output).rstrip("\r\n")
-
-
-def find_hooks_dir():
+def find_hooks_dir(git):
     # Asking git handles worktrees (which share the main repository's hooks) and core.hooksPath.
     return Path(git("rev-parse", "--path-format=absolute", "--git-path", "hooks"))
+
+
+def set_tools_path(content, tools_path):
+    """Returns the content of a hook file with the TOOLS_PATH line, if any, set to the path."""
+    line = os.fsencode(f"TOOLS_PATH={shlex.quote(tools_path)}")
+    # A function as the replacement keeps backslashes in the path as they are.
+    return re.sub(rb"(?m)^TOOLS_PATH=[^\r\n]*", lambda _: line, content)
 
 
 def is_executable(path):
@@ -42,26 +45,32 @@ def is_executable(path):
     return os.access(path, os.X_OK)
 
 
-def files_of(hook):
+def files_of(git, hook):
     """Lists the files of the hook, as paths relative to the hooks directory."""
     yield Path(hook)
     hook_d = Path(f"{hook}.d")
-    # Everything that isn't gitignored, whether it is committed already or not.
-    listing = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", hook_d.name)
-    for name in sorted({Path(n) for n in listing.split("\0") if n}):
-        # The hook script doesn't look into subdirectories. A tracked file may be deleted locally.
-        if name.parent == hook_d and (SCRIPT_DIR / name).is_file():
+    script_dir = SCRIPT_DIR.relative_to(git.root)
+    for file in git.list_files((script_dir / hook_d).as_posix()):
+        name = file.relative_to(script_dir)
+        # The hook script doesn't look into subdirectories.
+        if name.parent == hook_d:
             yield name
 
 
-def is_installed(source, target):
+def is_unmodified(name, target):
+    """Checks if the target can be overwritten without losing anything but the tools path."""
+    source = SCRIPT_DIR / name
+
+    def without_tools_path(path):
+        return set_tools_path(path.read_bytes(), "")
+
     # Matching content alone isn't enough, the executability has to match too.
     return (target.is_file()
-            and filecmp.cmp(source, target, shallow=False)
-            and is_executable(source) == is_executable(target))
+            and without_tools_path(target) == without_tools_path(source)
+            and is_executable(target) == is_executable(source))
 
 
-def check_hook(hooks_dir, hook):
+def check_hook(git, hooks_dir, hook):
     """Returns the paths that installing the hook would overwrite."""
     main_script = SCRIPT_DIR / hook
     if not main_script.is_file():
@@ -75,9 +84,9 @@ def check_hook(hooks_dir, hook):
     if os.path.lexists(target_d) and not target_d.is_dir():
         conflicts.append(target_d)
 
-    for name in files_of(hook):
+    for name in files_of(git, hook):
         target = hooks_dir / name
-        if is_installed(SCRIPT_DIR / name, target):
+        if is_unmodified(name, target):
             continue
         if target.is_dir() and not target.is_symlink():
             die(f"{target} is a directory")
@@ -86,27 +95,24 @@ def check_hook(hooks_dir, hook):
     return conflicts
 
 
-def install_hook(hooks_dir, hook):
+def install_hook(git, hooks_dir, hook, tools_path):
     target_d = hooks_dir / f"{hook}.d"
     if not target_d.is_dir():
         if os.path.lexists(target_d):
             target_d.unlink()
         target_d.mkdir(parents=True)
 
-    for name in files_of(hook):
+    for name in files_of(git, hook):
         source = SCRIPT_DIR / name
         target = hooks_dir / name
         if not is_executable(source):
             print(f"warning: {name.as_posix()} is not executable, {hook} will not run it",
                   file=sys.stderr)
-        if is_installed(source, target):
-            print(f"Already installed: {target}", flush=True)
-            continue
         # Remove first, to not write through a symlink.
         if os.path.lexists(target):
             target.unlink()
-        # Copies the permissions along with the content.
-        shutil.copy(source, target)
+        target.write_bytes(set_tools_path(source.read_bytes(), tools_path))
+        shutil.copymode(source, target)
         print(f"Installed {target}", flush=True)
 
 
@@ -120,16 +126,19 @@ def main():
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="backslashreplace")
 
-    hooks_dir = find_hooks_dir()
+    # Target the repository containing this script, not the one we're called from.
+    git = Git.containing(SCRIPT_DIR)
+    hooks_dir = find_hooks_dir(git)
 
     # Check everything before touching anything, to not leave a partial installation behind.
-    conflicts = check_hook(hooks_dir, "pre-commit")
+    conflicts = check_hook(git, hooks_dir, "pre-commit")
     if conflicts and not args.force:
         for path in conflicts:
             print(f"{path} already exists", file=sys.stderr)
         die("nothing was installed, use --force to overwrite")
 
-    install_hook(hooks_dir, "pre-commit")
+    tools_path = SCRIPT_DIR.relative_to(git.root).as_posix()
+    install_hook(git, hooks_dir, "pre-commit", tools_path)
 
 
 if __name__ == "__main__":

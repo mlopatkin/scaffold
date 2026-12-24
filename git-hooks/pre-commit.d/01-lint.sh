@@ -1,6 +1,7 @@
 #!/bin/sh
 
 # Runs lint.py on the staged text files. Git runs hooks from the root of the working tree.
+# TOOLS_PATH is set by the pre-commit script.
 
 # "python3" may be missing or be a non-working stub on Windows.
 python=python3
@@ -10,4 +11,4 @@ python=python3
 # would list the whole repository when nothing is staged.
 git diff --cached --diff-filter=ACMR --name-only -z |
     xargs -0 sh -c '[ "$#" -eq 0 ] || git --literal-pathspecs grep --cached -I -z --name-only -e "" -- "$@" || true' sh |
-    xargs -0 "$python" git-hooks/lint/lint.py --files
+    xargs -0 "$python" "${TOOLS_PATH:?}/lint/lint.py" --files
