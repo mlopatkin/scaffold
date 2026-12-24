@@ -211,6 +211,7 @@ def update(scaffold, project, records, monkeypatch):
     """Runs `update` with the given scaffold files, without git and the installer."""
     staged = []
     monkeypatch.setattr(kickoff, 'stage', lambda *args: staged.append(args[3:]))
+    monkeypatch.setattr(kickoff, 'stage_stamp', lambda *args: None)
     monkeypatch.setattr(kickoff, 'run_installer', lambda *args: None)
 
     def run(files, *options):

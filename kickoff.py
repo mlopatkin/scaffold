@@ -12,7 +12,7 @@
 # scripts are executable: a file system without an executable bit (Windows) would lose it.
 # Runs the copied `install.py` to enable the hooks in this checkout.
 # Finally reports the identity and the signing setup of git, warning about what is missing.
-# Existing files are never overwritten.
+# Existing files are never overwritten. An interrupted `init` can be run again.
 #
 # `update` makes the recorded files match the ones in this repository. It changes nothing if that
 # would destroy changes made in the project, unless `--force` is given. `.gitignore` belongs to the
@@ -110,6 +110,31 @@ def write_stamp(project, tools_dir, sources):
     write_atomically(project / STAMP_NAME, content.encode())
 
 
+def check_init(project, target, sources):
+    """
+    Dies if the project has something that `init` would have to overwrite. What an interrupted
+    `init` has left behind is fine, as long as it is unchanged.
+    """
+    stamp = project / STAMP_NAME
+    if os.path.lexists(stamp):
+        die(f"{stamp} already exists, use 'update' for a project that is already set up")
+
+    gitignore = project / ".gitignore"
+    if os.path.lexists(gitignore) and (gitignore.is_symlink() or not gitignore.is_file()
+                                       or gitignore.read_bytes() != GITIGNORE.encode()):
+        die(f"{gitignore} already exists")
+
+    records = {target / name: source.record for name, source in sources.items()}
+    directories = {parent for path in records for parent in path.parents}
+    for managed in (target / d for d in MANAGED_DIRS):
+        for path in (managed, *managed.rglob("*")):
+            if not os.path.lexists(path):
+                continue
+            expected = path.is_dir() if path in directories else matches(path, records.get(path))
+            if path.is_symlink() or not expected:
+                die(f"{path} already exists")
+
+
 def check_update(target, sources, records):
     """Returns the descriptions of what updating the target directory would destroy."""
 
@@ -172,7 +197,9 @@ def apply_update(target, sources, records):
 
 
 def stage(git, tools_dir, sources, written, removed):
-    """Stages the changes, and records that the scripts are executable."""
+    """
+    Stages the changes, except the stamp, and records that the scripts are executable.
+    """
 
     def paths(names):
         return [(tools_dir / name).as_posix() for name in names]
@@ -180,10 +207,15 @@ def stage(git, tools_dir, sources, written, removed):
     if removed:
         git("rm", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", *paths(removed))
     # Forced, as everything copied belongs to the project, even if some ignore rule matches it.
-    git("add", "--force", "--", STAMP_NAME, *paths(written))
+    if written:
+        git("add", "--force", "--", *paths(written))
     scripts = [name for name in written if sources[name].record.executable]
     if scripts:
         git("add", "--force", "--chmod=+x", "--", *paths(scripts))
+
+
+def stage_stamp(git):
+    git("add", "--force", "--", STAMP_NAME)
 
 
 def run_installer(project, tools_dir):
@@ -293,12 +325,11 @@ def init(args):
 
     # Check everything before touching anything, to not leave a partial setup behind.
     # The tools directory itself may exist, with things of the project in it.
-    for path in (gitignore, project / STAMP_NAME, *(target / d for d in MANAGED_DIRS)):
-        if os.path.lexists(path):
-            die(f"{path} already exists")
     for path in (project, target, *(project / p for p in tools_dir.parents)):
         if path.exists() and not path.is_dir():
             die(f"{path} is not a directory")
+    sources = collect_sources()
+    check_init(project, target, sources)
 
     project.mkdir(parents=True, exist_ok=True)
     git = Git(project)
@@ -312,12 +343,15 @@ def init(args):
     git("config", "core.autocrlf", "false")
 
     gitignore.write_bytes(GITIGNORE.encode())
-    sources = collect_sources()
-    written, removed = apply_update(target, sources, {})
-    write_stamp(project, tools_dir, sources)
+    apply_update(target, sources, {})
 
     git("add", "--force", "--", gitignore.name)
-    stage(git, tools_dir, sources, written, removed)
+    # Everything, as an interrupted run might have written some of the files without staging them.
+    stage(git, tools_dir, sources, sorted(sources), [])
+    # The stamp marks the setup as complete, so it comes after everything that may need a retry.
+    # If only staging the stamp itself fails, `update` does it.
+    write_stamp(project, tools_dir, sources)
+    stage_stamp(git)
 
     # Install hooks after staging, as the installer skips ignored files not in the index.
     failed_command = run_installer(project, tools_dir)
@@ -348,9 +382,6 @@ def update(args):
         die("nothing was updated, use --force to overwrite")
 
     written, removed = apply_update(target, sources, records)
-    # Last, so that an interrupted update can be run again.
-    write_stamp(project, tools_dir, sources)
-
     for name in removed:
         print(f"Removed {target / name}")
     for name in written:
@@ -358,7 +389,12 @@ def update(args):
 
     # Including what already matched, e.g. after an interrupted update.
     changed = {name for name, source in sources.items() if records.get(name) != source.record}
-    stage(Git(project), tools_dir, sources, sorted(changed | set(written)), removed)
+    git = Git(project)
+    stage(git, tools_dir, sources, sorted(changed | set(written)), removed)
+    # After staging, so that an interrupted update can be run again: the old records tell what to
+    # stage. The stamp itself is staged by every update.
+    write_stamp(project, tools_dir, sources)
+    stage_stamp(git)
 
     # Install hooks after staging, as the installer skips ignored files not in the index.
     failed_command = run_installer(project, tools_dir)

@@ -140,6 +140,73 @@ def test_ignored_hook_scripts_get_installed(scaffold, tmp_path):
     assert (installed / 'b.sh').is_file()
 
 
+def test_init_can_be_repeated_after_failed_staging(scaffold):
+    scaffold.git(scaffold.root, 'init', '-q', str(scaffold.project))
+    lock = scaffold.project / '.git/index.lock'
+    lock.touch()
+    assert scaffold.kickoff('init', str(scaffold.project)).returncode == 1
+    assert (scaffold.project / 'tools/git-hooks/install.py').is_file()
+    assert scaffold.staged() == {}
+    lock.unlink()
+
+    result = scaffold.kickoff('init', str(scaffold.project))
+
+    assert result.returncode == 0, result.stderr
+    staged = scaffold.staged()
+    assert staged['.project-scaffold'] == '100644'
+    assert staged['.gitignore'] == '100644'
+    assert staged['tools/git-hooks/pre-commit.d/a.sh'] == '100755'
+    assert scaffold.git(scaffold.project, 'status', '--short', '-uall').count('?? ') == 0
+
+
+@pytest.mark.parametrize('name', [
+    '.gitignore', 'tools/git-hooks/install.py', 'tools/git-hooks/own.sh', 'tools/git-hooks',
+])
+def test_init_refuses_to_touch_files_of_the_project(scaffold, name):
+    own = scaffold.project / name
+    write_script(own, 'echo own')
+
+    result = scaffold.kickoff('init', str(scaffold.project))
+
+    assert result.returncode == 1
+    assert f'{own.name} already exists' in result.stderr
+    assert own.read_bytes() == script('echo own')
+    assert not (scaffold.project / '.git').exists()
+
+
+def test_update_can_be_repeated_after_failed_staging(initialized):
+    write_script(initialized.hooks / 'pre-commit.d' / 'b.sh', 'echo b')
+    (initialized.hooks / 'pre-commit.d' / 'a.sh').unlink()
+    before = initialized.staged()
+    lock = initialized.project / '.git/index.lock'
+    lock.touch()
+    assert initialized.kickoff('update', str(initialized.project)).returncode == 1
+    assert initialized.staged() == before
+    lock.unlink()
+
+    result = initialized.kickoff('update', str(initialized.project))
+
+    assert result.returncode == 0, result.stderr
+    staged = initialized.staged()
+    assert staged['tools/git-hooks/pre-commit.d/b.sh'] == '100755'
+    assert 'tools/git-hooks/pre-commit.d/a.sh' not in staged
+    status = initialized.git(initialized.project, 'status', '--short', '-uall').splitlines()
+    assert 'M  .project-scaffold' in status
+    # Nothing is left unstaged.
+    assert all(line[1] == ' ' for line in status)
+
+
+def test_update_stages_the_stamp_even_if_nothing_changed(scaffold):
+    assert scaffold.kickoff('init', str(scaffold.project)).returncode == 0
+    # As if staging the stamp has failed.
+    scaffold.git(scaffold.project, 'rm', '-q', '--cached', '.project-scaffold')
+
+    result = scaffold.kickoff('update', str(scaffold.project))
+
+    assert result.returncode == 0, result.stderr
+    assert '.project-scaffold' in scaffold.staged()
+
+
 def test_update_reports_that_the_hooks_were_not_installed(initialized):
     (initialized.project / '.git/hooks/pre-commit').write_bytes(script('echo mine'))
     write_script(initialized.hooks / 'pre-commit.d' / 'a.sh', 'echo new a')
