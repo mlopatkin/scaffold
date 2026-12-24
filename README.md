@@ -30,8 +30,10 @@ The installer only writes into a hooks directory that belongs to the repository.
 If Git converts line endings by default, clone with `git clone -c core.autocrlf=false <url>`:
 changing the setting later doesn't fix the files that are already checked out.
 
-Run the installer again after the hooks change or move. It needs `--force` to overwrite installed
-hooks that differ in more than their location.
+Run the installer again after the hooks change or move. It records what it installs in
+`install-stamp.json` in the hooks directory, and updates or removes the files that still match the
+record. It changes nothing if that would destroy a file that you edited or added yourself, unless
+`--force` is given.
 
 The `pre-commit` hook runs the scripts from `pre-commit.d`:
 - `00-configuration.sh` fails unless `core.autocrlf` is `false` and the installed hooks are up to
@@ -49,5 +51,7 @@ This project uses `pre-commit` for testing. It doesn't rely on itself to set up 
 
 To run checks:
 - Install once with `pipx install pre-commit`.
-- Run `pre-commit run --all-files`. It includes the `pytest` tests, which live next to the code
-  as `*_test.py` and aren't copied into new projects.
+- Run `pre-commit run --all-files`. It includes the `pytest` unit tests, which live next to the
+  code as `*_test.py` and aren't copied into new projects.
+- Run the slower integration tests, `*_integration_test.py`, with
+  `pre-commit run --all-files --hook-stage manual pytest-integration`. CI runs them too.

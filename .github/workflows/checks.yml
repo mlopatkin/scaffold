@@ -21,3 +21,4 @@ jobs:
           python-version: '3.x'
       - run: pip install pre-commit
       - run: pre-commit run --all-files --show-diff-on-failure
+      - run: pre-commit run --all-files --hook-stage manual pytest-integration
