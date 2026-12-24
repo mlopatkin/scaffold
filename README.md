@@ -24,6 +24,9 @@ Every other checkout of a project needs the hooks installed manually, from the p
     git config core.autocrlf false
     python3 tools/git-hooks/install.py
 
+The installer only writes into a hooks directory that belongs to the repository. It fails if
+`core.hooksPath` points outside of it, e.g. to a global hooks directory.
+
 If Git converts line endings by default, clone with `git clone -c core.autocrlf=false <url>`:
 changing the setting later doesn't fix the files that are already checked out.
 

@@ -30,8 +30,21 @@ def die(message):
 
 
 def find_hooks_dir(git):
+    """Returns the hooks directory of the repository, failing if it isn't local to it."""
+
+    def rev_parse(*args):
+        return Path(git("rev-parse", "--path-format=absolute", *args))
+
     # Asking git handles worktrees (which share the main repository's hooks) and core.hooksPath.
-    return Path(git("rev-parse", "--path-format=absolute", "--git-path", "hooks"))
+    hooks_dir = rev_parse("--git-path", "hooks")
+    # core.hooksPath may point anywhere, e.g. to a directory shared by all repositories. The hooks
+    # of this repository must not end up there. The common git directory is outside of the root
+    # in worktrees.
+    local_dirs = (git.root, rev_parse("--git-common-dir"))
+    if not any(hooks_dir.resolve().is_relative_to(d.resolve()) for d in local_dirs):
+        die(f"the hooks directory {hooks_dir} is outside of the repository, check where it is set: "
+            "git config --show-origin core.hooksPath")
+    return hooks_dir
 
 
 def set_tools_path(content, tools_path):
