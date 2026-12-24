@@ -316,11 +316,11 @@ def init(args):
     written, removed = apply_update(target, sources, {})
     write_stamp(project, tools_dir, sources)
 
-    failed_command = run_installer(project, tools_dir)
-
     git("add", "--force", "--", gitignore.name)
     stage(git, tools_dir, sources, written, removed)
 
+    # Install hooks after staging, as the installer skips ignored files not in the index.
+    failed_command = run_installer(project, tools_dir)
     if failed_command:
         die(f"the project is set up, but the hooks aren't installed. "
             f"Fix the problem and run from the project root: {failed_command}")
@@ -356,12 +356,12 @@ def update(args):
     for name in written:
         print(f"Updated {target / name}")
 
-    failed_command = run_installer(project, tools_dir)
-
     # Including what already matched, e.g. after an interrupted update.
     changed = {name for name, source in sources.items() if records.get(name) != source.record}
     stage(Git(project), tools_dir, sources, sorted(changed | set(written)), removed)
 
+    # Install hooks after staging, as the installer skips ignored files not in the index.
+    failed_command = run_installer(project, tools_dir)
     if failed_command:
         die(f"the files are updated, but the hooks aren't installed. "
             f"Fix the problem and run from the project root: {failed_command}")

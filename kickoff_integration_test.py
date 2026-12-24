@@ -119,6 +119,27 @@ def test_update_stages_the_changes_and_reinstalls(initialized):
     assert initialized.git(initialized.project, 'diff', '--name-only') == ''
 
 
+def test_ignored_hook_scripts_get_installed(scaffold, tmp_path):
+    # The installer skips ignored files, unless they are staged by the time it runs.
+    excludes = tmp_path / 'excludes'
+    excludes.write_bytes(b'*.sh\n')
+    scaffold.git(scaffold.root, 'config', '--global', 'core.excludesFile', excludes.as_posix())
+    # The scripts of the scaffold itself must not be ignored.
+    scaffold.git(scaffold.root, 'config', 'core.excludesFile', os.devnull)
+    installed = scaffold.project / '.git/hooks/pre-commit.d'
+
+    result = scaffold.kickoff('init', str(scaffold.project))
+
+    assert result.returncode == 0, result.stderr
+    assert (installed / 'a.sh').is_file()
+
+    write_script(scaffold.hooks / 'pre-commit.d' / 'b.sh', 'echo b')
+    result = scaffold.kickoff('update', str(scaffold.project))
+
+    assert result.returncode == 0, result.stderr
+    assert (installed / 'b.sh').is_file()
+
+
 def test_update_reports_that_the_hooks_were_not_installed(initialized):
     (initialized.project / '.git/hooks/pre-commit').write_bytes(script('echo mine'))
     write_script(initialized.hooks / 'pre-commit.d' / 'a.sh', 'echo new a')
