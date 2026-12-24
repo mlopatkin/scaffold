@@ -45,7 +45,7 @@ class Repo:
 
     def commit(self, *args, cwd='.'):
         return subprocess.run(['git', 'commit', '-q', '-m', 'test', *args], cwd=self.root / cwd,
-                              env=self.env, capture_output=True, text=True, check=False)
+                              env=self.env, capture_output=True, encoding='utf-8', check=False)
 
 
 @pytest.fixture
@@ -101,15 +101,24 @@ def test_file_names_starting_with_dash_are_not_options(repo):
 
 def test_names_missing_in_console_encoding_are_escaped(repo):
     repo.env['PYTHONIOENCODING'] = 'cp866'
-    repo.stage('\u6f22.txt', BAD)
+    repo.stage('김치.txt', BAD)
 
-    assert_failed(repo.commit(), '\\u6f22.txt')
+    assert_failed(repo.commit(), '\\uae40\\uce58.txt')
+
+
+def test_non_ascii_names_with_unstaged_changes_are_not_quoted(repo):
+    # Makes the output of lint.py ASCII, while git always prints UTF-8.
+    repo.env['PYTHONIOENCODING'] = 'cp866'
+    repo.stage('김치.txt', BAD)
+    repo.write('김치.txt', CLEAN)
+
+    assert_failed(repo.commit(), '\\uae40\\uce58.txt', unstaged=['김치.txt'])
 
 
 def test_non_ascii_names_in_nolint_apply(repo):
-    repo.stage('.nolint', '\u6f22.txt\n\u0444*.txt\n'.encode())
-    repo.stage('\u6f22.txt', BAD)
-    repo.stage('\u0444\u044b.txt', BAD)
+    repo.stage('.nolint', '김치.txt\n人*.txt\n'.encode())
+    repo.stage('김치.txt', BAD)
+    repo.stage('人.txt', BAD)
 
     assert_passed(repo.commit())
 

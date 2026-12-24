@@ -33,7 +33,7 @@ fi
 # Running from the export makes the reported paths relative to the repository root.
 (cd "$tmp/staged" && xargs -0 "$python" "$lint_py" --ignored-files-list .nolint -- <"$tmp/files") && exit
 
-unstaged=$(xargs -0 git --literal-pathspecs diff --name-only -- .nolint <"$tmp/files")
+unstaged=$(xargs -0 git -c core.quotePath=false --literal-pathspecs diff --name-only -- .nolint <"$tmp/files")
 if [ -n "$unstaged" ]; then
     echo "Only the staged content is checked, but these files have unstaged changes too:" >&2
     echo "$unstaged" >&2

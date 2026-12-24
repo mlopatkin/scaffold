@@ -82,15 +82,15 @@ def test_not_normalized_pattern_is_an_error(current_dir, pattern):
 @pytest.mark.parametrize('bom', [b'', b'\xef\xbb\xbf'])
 def test_list_is_utf8(current_dir, bom):
     ignore_list = current_dir / '.nolint'
-    ignore_list.write_bytes(bom + '\u6f22\u5b57.txt\n\u0444*.md\n'.encode())
+    ignore_list.write_bytes(bom + '김치.txt\n人*.md\n'.encode())
 
-    files = ['\u6f22\u5b57.txt', '\u0444\u044b.md', 'a.txt']
+    files = ['김치.txt', '人.md', 'a.txt']
     assert lint.filter_ignored_files(str(ignore_list), files) == ['a.txt']
 
 
 def test_list_in_other_encoding_is_an_error(current_dir):
     ignore_list = current_dir / '.nolint'
-    ignore_list.write_bytes('\u0444.txt\n'.encode('cp1251'))
+    ignore_list.write_bytes('щи.txt\n'.encode('cp1251'))
 
     with pytest.raises(SystemExit) as error:
         lint.filter_ignored_files(str(ignore_list), FILES)
@@ -123,7 +123,7 @@ def test_options_before_separator_are_parsed(current_dir):
 
 
 def test_names_missing_in_console_encoding_are_escaped(current_dir, monkeypatch):
-    name = '\u0444\u6f22.txt'
+    name = 'щи김치.txt'
     (current_dir / name).write_bytes(b'bad \n')
     output = io.BytesIO()
     monkeypatch.setattr(sys, 'stdout', io.TextIOWrapper(output, encoding='cp866'))
@@ -132,4 +132,4 @@ def test_names_missing_in_console_encoding_are_escaped(current_dir, monkeypatch)
 
     sys.stdout.flush()
     assert output.getvalue().decode('cp866').splitlines() == [
-        '\u0444\\u6f22.txt:1:3:Trailing whitespace']
+        'щи\\uae40\\uce58.txt:1:3:Trailing whitespace']
