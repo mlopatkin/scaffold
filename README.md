@@ -8,7 +8,31 @@ Written for Python 3.14 and Git 2.31+.
 Just run `python3 kick-off.py <path-to-project>`. The script will generate the necessary scaffolding:
 - Initializes the Git repository if not done already.
 - Adds a basic `.gitignore`.
-- Adds my favorite git hooks (manual install is still needed for other checkouts).
+- Copies my favorite git hooks into `tools/git-hooks` (change with `--hooks-dir <relative-path>`),
+  stages them, and installs them into this checkout.
+- Sets `core.autocrlf` to `false` for the repository.
+- Prints the user name, email and signing key that Git will use, and warns if the name, the email or
+  commit signing is not set up.
+
+Existing files are never overwritten: the script stops if `.gitignore` or the hooks directory is
+already there.
+
+## Git hooks
+
+Every other checkout of a project needs the hooks installed manually, from the project root:
+
+    git config core.autocrlf false
+    python3 tools/git-hooks/install.py
+
+If Git converts line endings by default, clone with `git clone -c core.autocrlf=false <url>`:
+changing the setting later doesn't fix the files that are already checked out.
+
+Run the installer again after the hooks change or move. It needs `--force` to overwrite installed
+hooks that differ in more than their location.
+
+The `pre-commit` hook runs the scripts from `pre-commit.d`:
+- `00-autocrlf.sh` fails unless `core.autocrlf` is `false`.
+- `01-lint.sh` checks the staged text files for tabs, trailing whitespace and line endings.
 
 ## Development
 

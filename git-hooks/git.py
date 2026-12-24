@@ -27,6 +27,21 @@ class Git:
         output = subprocess.check_output(["git", "-C", str(self.root), *args], env=env)
         return os.fsdecode(output).rstrip("\r\n")
 
+    def config(self, name, *options):
+        """Returns the effective value of the config option, or None if it isn't set."""
+        try:
+            return self("config", *options, "--get", name)
+        except subprocess.CalledProcessError as e:
+            if e.returncode == 1:
+                return None
+            raise
+
+    def is_autocrlf_disabled(self):
+        """Checks if core.autocrlf is explicitly set to false, at any level."""
+        # "input" is a possible value too, so the option cannot be read as a boolean.
+        value = self.config("core.autocrlf")
+        return value is not None and value.lower() in ("false", "no", "off", "0")
+
     def list_files(self, *pathspecs):
         """
         Lists the files that aren't gitignored, whether they are committed already or not. The paths

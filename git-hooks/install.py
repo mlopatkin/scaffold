@@ -5,6 +5,8 @@
 #
 # A hook consists of the script named after it and of the files in its ".d" directory.
 # A "TOOLS_PATH=..." line in any of these is pointed at the directory of this installer.
+#
+# Warns if core.autocrlf isn't false, as the hooks need LF line endings.
 
 import argparse
 import io
@@ -139,6 +141,10 @@ def main():
 
     tools_path = SCRIPT_DIR.relative_to(git.root).as_posix()
     install_hook(git, hooks_dir, "pre-commit", tools_path)
+
+    if not git.is_autocrlf_disabled():
+        print("warning: core.autocrlf is not false, commits will be rejected. "
+              "Run: git config core.autocrlf false", file=sys.stderr)
 
 
 if __name__ == "__main__":
