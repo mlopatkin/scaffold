@@ -5,45 +5,70 @@ Written for Python 3.14 and Git 2.31+.
 
 ## Setting up a new project
 
-Just run `python3 kick-off.py <path-to-project>`. The script will generate the necessary scaffolding:
+Just run `python3 kickoff.py init <path-to-project>`. The script will generate the necessary
+scaffolding:
 - Initializes the Git repository if not done already.
 - Adds a basic `.gitignore`.
-- Copies my favorite git hooks into `tools/git-hooks` (change with `--hooks-dir <relative-path>`),
-  stages them, and installs them into this checkout.
-- Sets `core.autocrlf` to `false` for the repository.
-- Prints the user name, email and signing key that Git will use, and warns if the name, the email or
-  commit signing is not set up.
+- Copies my favorite git hooks into `tools/git-hooks` (change `tools` with
+  `--tools-dir <relative-path>`), stages them, and installs them into this checkout.
+- Sets `core.autocrlf` to `false` for the repository, so the hooks work properly.
+- Shows the basic configuration (name, email, signing) and suggests fixes if something isn't set.
 
-Existing files are never overwritten: the script stops if `.gitignore` or the hooks directory is
-already there.
+Existing files are never overwritten. Anything else in `tools` belongs to the project: the script
+doesn't touch it.
 
-## Git hooks
+The script records the installed files in `.project-scaffold` file in the repo root. This file is
+meant to be committed for later updates to work.
 
-Every other checkout of a project needs the hooks installed manually, from the project root:
+## Updating a project
 
-    git config core.autocrlf false
-    python3 tools/git-hooks/install.py
+Run `python3 kickoff.py update <path-to-project>` to bring the tools of a project up to date with
+whatever is checked out in this repository. It adds, updates and removes the previously installed
+files, except `.gitignore`.
 
-The installer only writes into a hooks directory that belongs to the repository. It fails if
-`core.hooksPath` points outside of it, e.g. to a global hooks directory.
+Update aborts if the project's copy has been modified, unless the changed file happens to match
+the updated version.
 
-If Git converts line endings by default, clone with `git clone -c core.autocrlf=false <url>`:
-changing the setting later doesn't fix the files that are already checked out.
+## Checking out a project
 
-Run the installer again after the hooks change or move. It records what it installs in
-`install-stamp.json` in the hooks directory, and updates or removes the files that still match the
-record. It changes nothing if that would destroy a file that you edited or added yourself, unless
-`--force` is given.
+Unless you have `core.autocrlf` configured as `false` globally, you need to set it up when cloning
+the project with `git clone -c core.autocrlf=false <url>`. Changing the setting after a checkout is
+possible but cumbersome, as Git may have messed up the line endings already.
 
-The `pre-commit` hook runs the scripts from `pre-commit.d`:
-- `00-configuration.sh` fails unless `core.autocrlf` is `false` and the installed hooks are up to
-  date, as checked by `install.py --verify`.
-- `01-lint.sh` checks the staged text files for tabs, trailing whitespace and line endings.
+Every other checkout of a project needs the Git hooks installed manually.
+Run this command from the project root:
+
+```sh
+    python3 tools/git-hooks/install.py # or whatever path you used to install the tools
+```
+
+Run the installer again after the hooks change or move. You can verify the hooks are up to date by
+running
+
+```sh
+    python3 tools/git-hooks/install.py --verify
+```
+
+## Git Hooks
+
+The installed `pre-commit` hook runs all executable scripts from `<git hooks dir>/pre-commit.d` in
+alphabetical order. You can add your own scripts there if necessary, they'll be preserved across
+updates.
+
+### Git configuration check `00-configuration.sh`
+
+This script verifies that the repository has `core.autocrlf` disabled, and the installed hooks match
+what is checked out in the repo.
+
+### Basic file linting `01-lint.sh`
+
+This script verifies that the changed text files use `LF` as the line ending, the last line
+ends with the end-of-line character, and no file contains a `TAB` character. It recognizes popular
+formats that need deviation from the rule (e.g. `*.bat` files enforce `CRLF`).
 
 To exclude files from linting, list their names or glob patterns in `.nolint` in the project root, one
 per line. Patterns are matched against paths relative to the directory of `.nolint`; lines starting
-with `#` are comments. Patterns must be normalized: no `..`,
-`./`, doubled or trailing slashes.
+with `#` are comments. No `..` or `.` are allowed in paths.
 
 ## Development
 

@@ -7,8 +7,8 @@ set -u
 
 # Where this directory is in the repository, for the scripts to find their tools. install.py rewrites
 # this line in the installed copy.
-TOOLS_PATH=git-hooks
-export TOOLS_PATH
+HOOKS_SOURCE_DIR=git-hooks
+export HOOKS_SOURCE_DIR
 
 hooks_d=$(dirname -- "$0")/pre-commit.d
 status=0

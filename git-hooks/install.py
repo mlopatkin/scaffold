@@ -4,7 +4,7 @@
 # Git doesn't allow the repository to define its own hooks, so every checkout must be configured manually.
 #
 # A hook consists of the script named after it and of the files in its ".d" directory.
-# A "TOOLS_PATH=..." line in any of these is pointed at the directory of this installer.
+# A "HOOKS_SOURCE_DIR=..." line in any of these is pointed at the directory of this installer.
 #
 # What gets installed is recorded in a stamp file in the hooks directory. Files that still match
 # their record are updated or removed without --force, other existing files are left alone.
@@ -14,38 +14,29 @@
 # With --verify nothing is changed, the installed hooks are only checked to be up to date.
 
 import argparse
-import hashlib
 import io
 import json
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import NamedTuple
 
 from git import Git
+from stamp import (
+    Source,
+    is_executable,
+    make_record,
+    matches,
+    records_from_json,
+    records_to_json,
+    write_atomically,
+)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 HOOKS = ("pre-commit",)
 STAMP_NAME = "install-stamp.json"
-
-
-class Record(NamedTuple):
-    """What the stamp file remembers about an installed file."""
-
-    sha256: str
-    executable: bool
-
-
-class Source(NamedTuple):
-    """A file to install."""
-
-    path: Path
-    content: bytes  # As it gets installed, with the tools path set.
-    record: Record
 
 
 def die(message):
@@ -70,19 +61,11 @@ def find_hooks_dir(git):
     return hooks_dir
 
 
-def set_tools_path(content, tools_path):
-    """Returns the content of a hook file with the TOOLS_PATH line, if any, set to the path."""
-    line = os.fsencode(f"TOOLS_PATH={shlex.quote(tools_path)}")
+def set_hooks_source_dir(content, hooks_source_dir):
+    """Returns the content of a hook file with the HOOKS_SOURCE_DIR line, if any, set to the path."""
+    line = os.fsencode(f"HOOKS_SOURCE_DIR={shlex.quote(hooks_source_dir)}")
     # A function as the replacement keeps backslashes in the path as they are.
-    return re.sub(rb"(?m)^TOOLS_PATH=[^\r\n]*", lambda _: line, content)
-
-
-def is_executable(path):
-    if os.name == "nt":
-        # There is no executable bit, Git for Windows goes by the shebang.
-        with open(path, "rb") as f:
-            return f.read(2) == b"#!"
-    return os.access(path, os.X_OK)
+    return re.sub(rb"(?m)^HOOKS_SOURCE_DIR=[^\r\n]*", lambda _: line, content)
 
 
 def files_of(git, hook):
@@ -97,11 +80,7 @@ def files_of(git, hook):
             yield name
 
 
-def make_record(content, executable):
-    return Record(hashlib.sha256(content).hexdigest(), executable)
-
-
-def collect_sources(git, tools_path):
+def collect_sources(git, hooks_source_dir):
     """Returns the files to install, keyed by their paths relative to the hooks directory."""
     sources = {}
     for hook in HOOKS:
@@ -114,15 +93,10 @@ def collect_sources(git, tools_path):
 
         for name in files_of(git, hook):
             path = SCRIPT_DIR / name
-            content = set_tools_path(path.read_bytes(), tools_path)
+            content = set_hooks_source_dir(path.read_bytes(), hooks_source_dir)
             record = make_record(content, is_executable(path))
             sources[name.as_posix()] = Source(path, content, record)
     return sources
-
-
-def matches(target, record):
-    return (record is not None and target.is_file()
-            and make_record(target.read_bytes(), is_executable(target)) == record)
 
 
 def read_stamp(hooks_dir):
@@ -131,41 +105,13 @@ def read_stamp(hooks_dir):
     if not os.path.lexists(stamp):
         return {}
     try:
-        files = json.loads(stamp.read_bytes())["files"]
-        records = {name: Record(r["sha256"], r["executable"]) for name, r in files.items()}
+        return records_from_json(json.loads(stamp.read_bytes())["files"], hooks_dir)
     except (ValueError, KeyError, TypeError, AttributeError) as e:
-        raise ValueError(f"cannot read {stamp}: {e!r}") from e
-    for name in records:
-        # Files listed here get deleted, so they must not point outside of the hooks directory.
-        # Only the parent is resolved: a file that is a symlink may point anywhere, as removing it
-        # removes just the link.
-        path = hooks_dir / name
-        if path.name == ".." or not path.parent.resolve().is_relative_to(hooks_dir.resolve()):
-            raise ValueError(f"cannot read {stamp}: unsafe path {name!r}")
-    return records
-
-
-def write_atomically(target, content, mode_source=None):
-    """
-    Writes the file so that it is never seen partially written or with the wrong permissions. A
-    symlink at the target is replaced, not written through.
-    """
-    # The dot keeps a leftover from being run as a hook script.
-    temp = target.with_name(f".{target.name}.tmp")
-    temp.unlink(missing_ok=True)
-    try:
-        temp.write_bytes(content)
-        if mode_source:
-            shutil.copymode(mode_source, temp)
-        temp.replace(target)
-    finally:
-        # Already gone if the replacement worked.
-        temp.unlink(missing_ok=True)
+        raise ValueError(f"cannot read {stamp}: {e}") from e
 
 
 def write_stamp(hooks_dir, sources):
-    files = {name: source.record._asdict() for name, source in sorted(sources.items())}
-    content = json.dumps({"files": files}, indent=2) + "\n"
+    content = json.dumps({"files": records_to_json(sources)}, indent=2) + "\n"
     write_atomically(hooks_dir / STAMP_NAME, content.encode())
 
 
@@ -256,9 +202,9 @@ def main():
     # Target the repository containing this script, not the one we're called from.
     git = Git.containing(SCRIPT_DIR)
     hooks_dir = find_hooks_dir(git)
-    tools_path = SCRIPT_DIR.relative_to(git.root).as_posix()
+    hooks_source_dir = SCRIPT_DIR.relative_to(git.root).as_posix()
 
-    sources = collect_sources(git, tools_path)
+    sources = collect_sources(git, hooks_source_dir)
     try:
         stamp = read_stamp(hooks_dir)
     except ValueError as e:
@@ -273,7 +219,7 @@ def main():
             for problem in problems:
                 print(problem, file=sys.stderr)
             python = "python" if os.name == "nt" else "python3"
-            installer = shlex.quote(f"{tools_path}/{Path(__file__).name}")
+            installer = shlex.quote(f"{hooks_source_dir}/{Path(__file__).name}")
             die(f"the installed hooks are out of date, run: {python} {installer}")
         return
 

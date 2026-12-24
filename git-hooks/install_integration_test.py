@@ -53,9 +53,9 @@ def repo(tmp_path):
     result.root.mkdir()
     subprocess.run(['git', 'init', '-q', str(result.root)], env=result.env, check=True)
     result.tools.mkdir()
-    for name in ('install.py', 'git.py'):
+    for name in ('install.py', 'git.py', 'stamp.py'):
         shutil.copy(HOOKS_SOURCE / name, result.tools / name)
-    write_script(result.tools / 'pre-commit', 'TOOLS_PATH=unset')
+    write_script(result.tools / 'pre-commit', 'HOOKS_SOURCE_DIR=unset')
     write_script(result.tools / 'pre-commit.d' / 'a.sh', 'echo a')
     write_script(result.tools / 'pre-commit.d' / 'b.sh', 'echo b')
     return result
@@ -72,7 +72,7 @@ def test_install_records_the_files(installed):
     stamp = json.loads(installed.installed(STAMP))
 
     assert sorted(stamp['files']) == ['pre-commit', 'pre-commit.d/a.sh', 'pre-commit.d/b.sh']
-    assert installed.installed('pre-commit') == script('TOOLS_PATH=tools')
+    assert installed.installed('pre-commit') == script('HOOKS_SOURCE_DIR=tools')
     assert installed.install('--verify').returncode == 0
 
 
@@ -112,7 +112,7 @@ def test_moved_tools_are_updated_without_force(installed):
     result = installed.install()
 
     assert result.returncode == 0, result.stderr
-    assert installed.installed('pre-commit') == script('TOOLS_PATH=moved')
+    assert installed.installed('pre-commit') == script('HOOKS_SOURCE_DIR=moved')
 
 
 def test_bad_stamp_is_rejected_unless_forced(installed):

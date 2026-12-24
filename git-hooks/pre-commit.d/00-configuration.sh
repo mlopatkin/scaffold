@@ -3,7 +3,7 @@
 # Checks that the checkout is configured properly:
 # - core.autocrlf is false, as converting line endings breaks the hooks and the linter;
 # - the installed hooks are up to date.
-# TOOLS_PATH is set by the pre-commit script.
+# HOOKS_SOURCE_DIR is set by the pre-commit script.
 
 status=0
 
@@ -19,6 +19,6 @@ esac
 # "python3" may be missing or be a non-working stub on Windows.
 python=python3
 "$python" -c '' >/dev/null 2>&1 || python=python
-"$python" "${TOOLS_PATH:?}/install.py" --verify || status=1
+"$python" "${HOOKS_SOURCE_DIR:?}/install.py" --verify || status=1
 
 exit "$status"

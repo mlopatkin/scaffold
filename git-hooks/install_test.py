@@ -7,6 +7,7 @@ import os
 
 import install
 import pytest
+import stamp as stamp_lib
 
 FILES = {
     'pre-commit': 'echo main',
@@ -170,7 +171,7 @@ def test_malformed_stamp_is_rejected(hooks, content):
 
 @pytest.mark.parametrize('name', ['', '..', 'a/..', '../victim', 'a/../../victim', '/victim'])
 def test_stamp_must_not_point_outside_of_hooks_directory(hooks, name):
-    record = install.Record('', False)
+    record = stamp_lib.Record('', False)
     install.write_stamp(hooks, {name: install.Source(hooks, b'', record)})
 
     with pytest.raises(ValueError, match='unsafe path'):
@@ -195,7 +196,7 @@ def test_interrupted_write_keeps_the_old_file(tools, hooks, stamp, monkeypatch):
         raise OSError('no luck')
 
     sources = make_sources(tools, FILES | {'pre-commit': 'echo new main'})
-    monkeypatch.setattr(install.shutil, 'copymode', fail)
+    monkeypatch.setattr(stamp_lib.shutil, 'copymode', fail)
 
     with pytest.raises(OSError, match='no luck'):
         install.install(hooks, sources, stamp)

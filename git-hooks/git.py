@@ -1,5 +1,5 @@
 """
-Git helpers shared by the hooks installer and the project kick-off script.
+Git helpers shared by the hooks installer and the project kickoff script.
 """
 
 import os
