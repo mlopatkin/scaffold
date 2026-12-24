@@ -31,7 +31,8 @@ Run the installer again after the hooks change or move. It needs `--force` to ov
 hooks that differ in more than their location.
 
 The `pre-commit` hook runs the scripts from `pre-commit.d`:
-- `00-autocrlf.sh` fails unless `core.autocrlf` is `false`.
+- `00-configuration.sh` fails unless `core.autocrlf` is `false` and the installed hooks are up to
+  date, as checked by `install.py --verify`.
 - `01-lint.sh` checks the staged text files for tabs, trailing whitespace and line endings.
 
 ## Development

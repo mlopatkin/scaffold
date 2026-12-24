@@ -7,6 +7,8 @@
 # A "TOOLS_PATH=..." line in any of these is pointed at the directory of this installer.
 #
 # Warns if core.autocrlf isn't false, as the hooks need LF line endings.
+#
+# With --verify nothing is changed, the installed hooks are only checked to be up to date.
 
 import argparse
 import io
@@ -97,6 +99,24 @@ def check_hook(git, hooks_dir, hook):
     return conflicts
 
 
+def verify_hook(git, hooks_dir, hook, tools_path):
+    """
+    Returns the descriptions of the installed files that differ from what installing the hook would
+    produce. Other files in the hooks directory don't matter.
+    """
+    problems = []
+    for name in files_of(git, hook):
+        source = SCRIPT_DIR / name
+        target = hooks_dir / name
+        if not target.is_file():
+            problems.append(f"{target} is missing")
+        elif target.read_bytes() != set_tools_path(source.read_bytes(), tools_path):
+            problems.append(f"{target} differs from {source}")
+        elif is_executable(target) != is_executable(source):
+            problems.append(f"{target} and {source} differ in being executable")
+    return problems
+
+
 def install_hook(git, hooks_dir, hook, tools_path):
     target_d = hooks_dir / f"{hook}.d"
     if not target_d.is_dir():
@@ -120,8 +140,11 @@ def install_hook(git, hooks_dir, hook, tools_path):
 
 def main():
     parser = argparse.ArgumentParser(description="Installs the git hooks into this checkout.")
-    parser.add_argument("-f", "--force", action="store_true",
-                        help="overwrite the existing files")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("-f", "--force", action="store_true",
+                      help="overwrite the existing files")
+    mode.add_argument("--verify", action="store_true",
+                      help="only check that the installed hooks are up to date")
     args = parser.parse_args()
 
     # A file name that the console encoding lacks mustn't crash the installation halfway.
@@ -131,6 +154,17 @@ def main():
     # Target the repository containing this script, not the one we're called from.
     git = Git.containing(SCRIPT_DIR)
     hooks_dir = find_hooks_dir(git)
+    tools_path = SCRIPT_DIR.relative_to(git.root).as_posix()
+
+    if args.verify:
+        problems = verify_hook(git, hooks_dir, "pre-commit", tools_path)
+        if problems:
+            for problem in problems:
+                print(problem, file=sys.stderr)
+            python = "python" if os.name == "nt" else "python3"
+            installer = shlex.quote(f"{tools_path}/{Path(__file__).name}")
+            die(f"the installed hooks are out of date, run: {python} {installer} --force")
+        return
 
     # Check everything before touching anything, to not leave a partial installation behind.
     conflicts = check_hook(git, hooks_dir, "pre-commit")
@@ -139,7 +173,6 @@ def main():
             print(f"{path} already exists", file=sys.stderr)
         die("nothing was installed, use --force to overwrite")
 
-    tools_path = SCRIPT_DIR.relative_to(git.root).as_posix()
     install_hook(git, hooks_dir, "pre-commit", tools_path)
 
     if not git.is_autocrlf_disabled():
