@@ -121,14 +121,15 @@ def parse_args():
                    help='List of files to check')
     p.add_argument('--ignored-files-list',
                    type=os.path.realpath,
-                   help='List of files/globs to skip when checking')
+                   help='List of files/globs to skip when checking. '
+                   'Nothing is skipped if this file does not exist')
     return p.parse_args()
 
 
 def main():
     args = parse_args()
     has_errors = False
-    if args.ignored_files_list:
+    if args.ignored_files_list and os.path.exists(args.ignored_files_list):
         args.files = filter_ignored_files(args.ignored_files_list, args.files)
     for filename in args.files:
         checker = FileChecker(filename)
