@@ -9,6 +9,8 @@ script_dir=$(dirname -- "$0")
 python=python3
 "$python" -c '' >/dev/null 2>&1 || python=python
 
+root=$(git rev-parse --show-toplevel) || exit 1
+
 # List all non-empty text files in the working copy, regardless of the current dir.
 git grep -z -e "" -I --name-only --untracked -- :/  | xargs -0 \
-  "$python" "$script_dir/lint.py" --files || exit 1
+  "$python" "$script_dir/lint.py" --ignored-files-list "$root/.nolint" --files || exit 1

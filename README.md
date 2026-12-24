@@ -35,6 +35,11 @@ The `pre-commit` hook runs the scripts from `pre-commit.d`:
   date, as checked by `install.py --verify`.
 - `01-lint.sh` checks the staged text files for tabs, trailing whitespace and line endings.
 
+To exclude files from linting, list their names or glob patterns in `.nolint` in the project root, one
+per line. Patterns are matched against paths relative to the directory of `.nolint`; lines starting
+with `#` are comments. Patterns must be normalized: no `..`,
+`./`, doubled or trailing slashes.
+
 ## Development
 
 This project uses `pre-commit` for testing. It doesn't rely on itself to set up git or anything (yet).

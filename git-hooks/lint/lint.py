@@ -22,6 +22,7 @@ import argparse
 import collections
 import fnmatch
 import os
+import posixpath
 import sys
 
 Error = collections.namedtuple('Error', ['file', 'line', 'char', 'msg'])
@@ -106,11 +107,25 @@ def filter_ignored_files(ignored_files_list_filename, files):
             ss for ss in (s.strip() for s in inp)
             if ss and not ss.startswith('#')
         ]
-    files_set = set(files)
     for mask in ignored_files_masks:
-        files_set.difference_update(fnmatch.filter(files_set, mask))
-    # Re-iterate to keep order intact.
-    return [f for f in files if f in files_set]
+        if posixpath.normpath(mask) != mask or mask.split('/')[0] == '..':
+            sys.exit(f'{ignored_files_list_filename}: not a normalized relative path: {mask}')
+    base_dir = os.path.dirname(ignored_files_list_filename)
+    return [
+        f for f in files
+        if not is_ignored(f, base_dir, ignored_files_masks)
+    ]
+
+
+def is_ignored(filename, base_dir, masks):
+    try:
+        relative = os.path.relpath(filename, base_dir).replace(os.sep, '/')
+    except ValueError:
+        # Windows: the file is on another drive.
+        return False
+    if relative.startswith('../'):
+        return False
+    return matches_any(relative, masks)
 
 
 def parse_args():
@@ -120,9 +135,10 @@ def parse_args():
                    required=True,
                    help='List of files to check')
     p.add_argument('--ignored-files-list',
-                   type=os.path.realpath,
-                   help='List of files/globs to skip when checking. '
-                   'Nothing is skipped if this file does not exist')
+                   type=os.path.abspath,
+                   help='List of files/globs to skip when checking, '
+                   'relative to the directory of this list. Nothing is skipped '
+                   'if this file does not exist')
     return p.parse_args()
 
 

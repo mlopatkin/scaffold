@@ -11,4 +11,4 @@ python=python3
 # would list the whole repository when nothing is staged.
 git diff --cached --diff-filter=ACMR --name-only -z |
     xargs -0 sh -c '[ "$#" -eq 0 ] || git --literal-pathspecs grep --cached -I -z --name-only -e "" -- "$@" || true' sh |
-    xargs -0 "$python" "${TOOLS_PATH:?}/lint/lint.py" --files
+    xargs -0 "$python" "${TOOLS_PATH:?}/lint/lint.py" --ignored-files-list .nolint --files
