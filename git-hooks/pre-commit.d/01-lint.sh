@@ -31,7 +31,7 @@ if git ls-files --error-unmatch .nolint >/dev/null 2>&1; then
 fi
 
 # Running from the export makes the reported paths relative to the repository root.
-(cd "$tmp/staged" && xargs -0 "$python" "$lint_py" --ignored-files-list .nolint --files <"$tmp/files") && exit
+(cd "$tmp/staged" && xargs -0 "$python" "$lint_py" --ignored-files-list .nolint -- <"$tmp/files") && exit
 
 unstaged=$(xargs -0 git --literal-pathspecs diff --name-only -- .nolint <"$tmp/files")
 if [ -n "$unstaged" ]; then

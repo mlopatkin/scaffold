@@ -93,6 +93,27 @@ def test_paths_are_relative_to_the_root(repo):
     assert_failed(repo.commit(cwd='dir'), 'dir/b[1].txt', 'dir/with space/a.txt')
 
 
+def test_file_names_starting_with_dash_are_not_options(repo):
+    repo.stage('--help', BAD)
+
+    assert_failed(repo.commit(), '--help')
+
+
+def test_names_missing_in_console_encoding_are_escaped(repo):
+    repo.env['PYTHONIOENCODING'] = 'cp866'
+    repo.stage('\u6f22.txt', BAD)
+
+    assert_failed(repo.commit(), '\\u6f22.txt')
+
+
+def test_non_ascii_names_in_nolint_apply(repo):
+    repo.stage('.nolint', '\u6f22.txt\n\u0444*.txt\n'.encode())
+    repo.stage('\u6f22.txt', BAD)
+    repo.stage('\u0444\u044b.txt', BAD)
+
+    assert_passed(repo.commit())
+
+
 def test_error_fixed_only_in_the_working_copy_is_reported(repo):
     repo.stage('a.txt', BAD)
     repo.write('a.txt', CLEAN)

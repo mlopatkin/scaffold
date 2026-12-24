@@ -5,7 +5,7 @@ repos:
       - id: lint
         name: lint.py (EOL, tabs, trailing whitespace)
         language: python
-        entry: python git-hooks/lint/lint.py --files
+        entry: python git-hooks/lint/lint.py --
         types: [text]
       - id: pytest
         name: pytest (unit)

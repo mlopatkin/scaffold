@@ -1,6 +1,9 @@
 """
-Unit tests of the handling of the list of ignored files (.nolint) in lint.py.
+Unit tests of the command line, the list of ignored files (.nolint), and the output of lint.py.
 """
+
+import io
+import sys
 
 import lint
 import pytest
@@ -74,3 +77,59 @@ def test_not_normalized_pattern_is_an_error(current_dir, pattern):
         lint.filter_ignored_files(ignore_list, FILES)
 
     assert error.value.code == f'{ignore_list}: not a normalized relative path: {pattern}'
+
+
+@pytest.mark.parametrize('bom', [b'', b'\xef\xbb\xbf'])
+def test_list_is_utf8(current_dir, bom):
+    ignore_list = current_dir / '.nolint'
+    ignore_list.write_bytes(bom + '\u6f22\u5b57.txt\n\u0444*.md\n'.encode())
+
+    files = ['\u6f22\u5b57.txt', '\u0444\u044b.md', 'a.txt']
+    assert lint.filter_ignored_files(str(ignore_list), files) == ['a.txt']
+
+
+def test_list_in_other_encoding_is_an_error(current_dir):
+    ignore_list = current_dir / '.nolint'
+    ignore_list.write_bytes('\u0444.txt\n'.encode('cp1251'))
+
+    with pytest.raises(SystemExit) as error:
+        lint.filter_ignored_files(str(ignore_list), FILES)
+
+    assert error.value.code.startswith(f'{ignore_list}: not a valid UTF-8 file: ')
+
+
+@pytest.mark.parametrize(('argv', 'expected'), [
+    ([], []),
+    (['--'], []),
+    (['a', 'b'], ['a', 'b']),
+    (['--', 'a', 'b'], ['a', 'b']),
+    (['a', '--', 'b'], ['a', 'b']),
+    (['--', '-a', '--help', '--ignored-files-list'], ['-a', '--help', '--ignored-files-list']),
+    # Only the first one is special.
+    (['--', '--', 'a', '--'], ['--', 'a', '--']),
+])
+def test_files_in_command_line(argv, expected):
+    args = lint.parse_args(argv)
+
+    assert args.files == expected
+    assert args.ignored_files_list is None
+
+
+def test_options_before_separator_are_parsed(current_dir):
+    args = lint.parse_args(['--ignored-files-list', '.nolint', '--', '-a'])
+
+    assert args.files == ['-a']
+    assert args.ignored_files_list == str(current_dir / '.nolint')
+
+
+def test_names_missing_in_console_encoding_are_escaped(current_dir, monkeypatch):
+    name = '\u0444\u6f22.txt'
+    (current_dir / name).write_bytes(b'bad \n')
+    output = io.BytesIO()
+    monkeypatch.setattr(sys, 'stdout', io.TextIOWrapper(output, encoding='cp866'))
+
+    assert lint.main(['--', name]) == 1
+
+    sys.stdout.flush()
+    assert output.getvalue().decode('cp866').splitlines() == [
+        '\u0444\\u6f22.txt:1:3:Trailing whitespace']

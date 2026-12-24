@@ -69,7 +69,7 @@ ends with the end-of-line character, and no file contains a `TAB` character. It 
 formats that need deviation from the rule (e.g. `*.bat` files enforce `CRLF`).
 
 To exclude files from linting, list their names or glob patterns in `.nolint` in the project root, one
-per line. Patterns are matched against paths relative to the directory of `.nolint`; lines starting
+per line, in UTF-8. Patterns are matched against paths relative to the directory of `.nolint`; lines starting
 with `#` are comments. No `..` or `.` are allowed in paths.
 
 ## Development

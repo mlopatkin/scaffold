@@ -13,4 +13,4 @@ root=$(git rev-parse --show-toplevel) || exit 1
 
 # List all non-empty text files in the working copy, regardless of the current dir.
 git grep -z -e "" -I --name-only --untracked -- :/  | xargs -0 \
-  "$python" "$script_dir/lint.py" --ignored-files-list "$root/.nolint" --files || exit 1
+  "$python" "$script_dir/lint.py" --ignored-files-list "$root/.nolint" -- || exit 1
